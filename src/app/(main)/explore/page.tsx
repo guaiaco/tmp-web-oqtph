@@ -22,7 +22,7 @@ export default function ExplorePage() {
   const queryClient = useQueryClient();
   
   // Check if an event is in favorites
-  const { data: userFavorites = [] } = useQuery({
+  const { data: userFavorites = [], isFetching: isFetchingFavorites } = useQuery({
     queryKey: ['userFavorites', user?.$id],
     queryFn: async () => {
       if (!user) return [];
@@ -278,33 +278,42 @@ export default function ExplorePage() {
                 <div className="flex justify-between items-start">
                   <h2 className="text-lg font-medium text-gray-900">{event.title}</h2>
                   {user && (
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        addToFavorites.mutate(event.$id);
-                      }}
-                      className="text-red-500 hover:text-red-700 cursor-pointer"
-                      title={isEventInFavorites(event.$id) ? 'Remove from favorites' : 'Add to favorites'}
-                    >
-                      <svg
-                        className="h-5 w-5"
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 20 20"
-                        fill={isEventInFavorites(event.$id) ? 'currentColor' : 'none'}
-                        stroke="currentColor"
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          addToFavorites.mutate(event.$id);
+                        }}
+                        className={`relative text-red-500 hover:text-red-700 cursor-pointer transition-opacity ${
+                          addToFavorites.isPending || isFetchingFavorites ? 'opacity-50' : 'opacity-100'
+                        }`}
+                        title={isEventInFavorites(event.$id) ? 'Remove from favorites' : 'Add to favorites'}
+                        disabled={addToFavorites.isPending || isFetchingFavorites}
                       >
-                        <path
-                          fillRule="evenodd"
-                          d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </button>
+                        <svg
+                          className={`h-5 w-5 transition-transform ${
+                            addToFavorites.isPending ? 'animate-pulse' : ''
+                          }`}
+                          xmlns="http://www.w3.org/2000/svg"
+                          viewBox="0 0 20 20"
+                          fill={isEventInFavorites(event.$id) ? 'currentColor' : 'none'}
+                          stroke="currentColor"
+                        >
+                          <path
+                            fillRule="evenodd"
+                            d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
+                      </button>
+                      {addToFavorites.isPending && (
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <div className="w-4 h-4 border-2 border-red-500 border-t-transparent rounded-full animate-spin"></div>
+                        </div>
+                      )}
+                    </div>
                   )}
-                </div>
-                <div className="mt-1 text-sm text-gray-500">
-                  {event.date || 'Date not available'}
                 </div>
                 <p className="mt-2 text-sm text-gray-500 line-clamp-3">
                   {event.description}

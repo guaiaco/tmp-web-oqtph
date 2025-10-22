@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { databases, EVENTS_DATABASE_ID, FAVORITES_COLLECTION_ID, PUBLIC_EVENTS_COLLECTION_ID, getImageUrl } from '@/lib/appwrite';
@@ -25,6 +26,7 @@ export default function FavoritesPage() {
   const { user } = useAuth();
   
   // Fetch user's favorite events
+  const [removingFavorite, setRemovingFavorite] = useState<string | null>(null);
   const { data: favorites = [], isLoading, error, refetch } = useQuery<Favorite[]>({
     queryKey: ['favorites', user?.$id],
     queryFn: async () => {
@@ -78,6 +80,8 @@ export default function FavoritesPage() {
 
   const handleRemoveFavorite = async (favoriteId: string, eventId: string) => {
     try {
+      setRemovingFavorite(eventId);
+      
       // First, get the current favorite document with publicEvents relationship
       const favoriteDoc = await databases.getDocument(
         EVENTS_DATABASE_ID,
@@ -107,9 +111,11 @@ export default function FavoritesPage() {
       );
       
       // Refresh the favorites list
-      refetch();
+      await refetch();
     } catch (error) {
       console.error('Error removing from favorites:', error);
+    } finally {
+      setRemovingFavorite(null);
     }
   };
 
@@ -220,27 +226,41 @@ export default function FavoritesPage() {
                 <div className="p-4">
                   <div className="flex justify-between items-start">
                     <h3 className="text-lg font-medium text-gray-900">{favorite.event.title}</h3>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleRemoveFavorite(favorite.$id, favorite.event?.$id || '');
-                      }}
-                      className="text-red-500 hover:text-red-700 cursor-pointer"
-                      title="Remove from favorites"
-                    >
-                      <svg
-                        className="h-5 w-5"
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!removingFavorite) {
+                            handleRemoveFavorite(favorite.$id, favorite.event?.$id || '');
+                          }
+                        }}
+                        className={`text-red-500 hover:text-red-700 cursor-pointer ${
+                          removingFavorite === favorite.event?.$id ? 'opacity-50' : ''
+                        }`}
+                        title="Remove from favorites"
+                        disabled={!!removingFavorite}
                       >
-                        <path
-                          fillRule="evenodd"
-                          d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </button>
+                        <svg
+                          className={`h-5 w-5 transition-transform ${
+                            removingFavorite === favorite.event?.$id ? 'animate-pulse' : ''
+                          }`}
+                          xmlns="http://www.w3.org/2000/svg"
+                          viewBox="0 0 20 20"
+                          fill="currentColor"
+                        >
+                          <path
+                            fillRule="evenodd"
+                            d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
+                      </button>
+                      {removingFavorite === favorite.event?.$id && (
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <div className="w-4 h-4 border-2 border-red-500 border-t-transparent rounded-full animate-spin"></div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <p className="mt-2 text-sm text-gray-500 line-clamp-3">
                     {favorite.event.description}
