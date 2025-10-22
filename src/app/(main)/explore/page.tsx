@@ -245,12 +245,12 @@ export default function ExplorePage() {
               key={event.$id}
               className="bg-white overflow-hidden shadow rounded-lg divide-y divide-gray-200 hover:shadow-lg transition-shadow duration-300"
             >
-              <div className="group relative">
+              <Link href={`/events/${event.$id}`} className="block group relative">
                 <div className="aspect-h-1 aspect-w-1 w-full overflow-hidden rounded-md bg-gray-200 lg:aspect-none lg:h-80">
                   <img
                     src={event.image_uid ? getImageUrl(event.image_uid) : '/placeholder-event.jpg'}
                     alt={event.title}
-                    className="h-full w-full object-cover object-center lg:h-full lg:w-full"
+                    className="h-full w-full object-cover object-center lg:h-full lg:w-full group-hover:opacity-90 transition-opacity duration-200"
                     onError={(e) => {
                       const target = e.target as HTMLImageElement;
                       target.src = '/placeholder-event.jpg';
@@ -273,7 +273,7 @@ export default function ExplorePage() {
                     </div>
                   )}
                 </div>
-              </div>
+              </Link>
               <div className="px-4 py-5 sm:p-6">
                 <div className="flex justify-between items-start">
                   <h2 className="text-lg font-medium text-gray-900">{event.title}</h2>
@@ -334,14 +334,6 @@ export default function ExplorePage() {
                   </svg>
                   {event.place}
                 </div>
-              </div>
-              <div className="px-4 py-4 sm:px-6 bg-gray-50 text-right">
-                <Link
-                  href={`/events/${event.$id}`}
-                  className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                >
-                  View Details
-                </Link>
               </div>
             </div>
           ))}
