@@ -41,7 +41,7 @@ export { ID };
 // Constants
 export const EVENTS_DATABASE_ID = '67e1fc41003d27ecf898';
 export const PUBLIC_EVENTS_COLLECTION_ID = '67e1fc54000aed1430bc';
-export const FAVORITES_COLLECTION_ID = '67e1fc54000aed1430bc';
+export const FAVORITES_COLLECTION_ID = '67e23bb8002b7a4163f0';
 
 // Initialize Appwrite and check connection
 export const initAppwrite = async (): Promise<{
