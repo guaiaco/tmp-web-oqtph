@@ -275,12 +275,6 @@ export default function ExplorePage() {
                       });
                     }}
                   />
-                  {/* Debug info - only shown in development */}
-                  {process.env.NODE_ENV === 'development' && event.image_uid && (
-                    <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 text-white text-xs p-1 truncate">
-                      ID: {event.image_uid}
-                    </div>
-                  )}
                 </div>
               </Link>
               <div className="px-4 py-5 sm:p-6">
