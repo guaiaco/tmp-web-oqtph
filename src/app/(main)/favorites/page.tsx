@@ -225,7 +225,7 @@ export default function FavoritesPage() {
                         e.stopPropagation();
                         handleRemoveFavorite(favorite.$id, favorite.event?.$id || '');
                       }}
-                      className="text-red-500 hover:text-red-700"
+                      className="text-red-500 hover:text-red-700 cursor-pointer"
                       title="Remove from favorites"
                     >
                       <svg

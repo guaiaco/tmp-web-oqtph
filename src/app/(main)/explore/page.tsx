@@ -266,38 +266,6 @@ export default function ExplorePage() {
                       });
                     }}
                   />
-                  {user && (
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        addToFavorites.mutate(event.$id);
-                      }}
-                      className={`absolute top-2 right-2 p-2 transition-all duration-300 ease-in-out transform hover:scale-110 ${
-                        isEventInFavorites(event.$id) 
-                          ? 'text-red-500 hover:text-red-600' 
-                          : 'text-gray-400 hover:text-gray-500'
-                      }`}
-                      title={isEventInFavorites(event.$id) ? 'Remove from favorites' : 'Add to favorites'}
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        className={`h-6 w-6 transition-all duration-300 ease-in-out ${
-                          isEventInFavorites(event.$id) ? 'scale-110' : 'scale-100'
-                        }`}
-                        viewBox="0 0 20 20"
-                        fill={isEventInFavorites(event.$id) ? 'currentColor' : 'none'}
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-                        />
-                      </svg>
-                    </button>
-                  )}
                   {/* Debug info - only shown in development */}
                   {process.env.NODE_ENV === 'development' && event.image_uid && (
                     <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 text-white text-xs p-1 truncate">
@@ -307,11 +275,36 @@ export default function ExplorePage() {
                 </div>
               </div>
               <div className="px-4 py-5 sm:p-6">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-medium text-gray-900 truncate">{event.title}</h2>
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
-                    {event.date || 'Date not available'}
-                  </span>
+                <div className="flex justify-between items-start">
+                  <h2 className="text-lg font-medium text-gray-900">{event.title}</h2>
+                  {user && (
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        addToFavorites.mutate(event.$id);
+                      }}
+                      className="text-red-500 hover:text-red-700 cursor-pointer"
+                      title={isEventInFavorites(event.$id) ? 'Remove from favorites' : 'Add to favorites'}
+                    >
+                      <svg
+                        className="h-5 w-5"
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 20 20"
+                        fill={isEventInFavorites(event.$id) ? 'currentColor' : 'none'}
+                        stroke="currentColor"
+                      >
+                        <path
+                          fillRule="evenodd"
+                          d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z"
+                          clipRule="evenodd"
+                        />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+                <div className="mt-1 text-sm text-gray-500">
+                  {event.date || 'Date not available'}
                 </div>
                 <p className="mt-2 text-sm text-gray-500 line-clamp-3">
                   {event.description}
