@@ -76,13 +76,37 @@ export default function FavoritesPage() {
     enabled: !!user,
   });
 
-  const handleRemoveFavorite = async (favoriteId: string) => {
+  const handleRemoveFavorite = async (favoriteId: string, eventId: string) => {
     try {
-      await databases.deleteDocument(
+      // First, get the current favorite document with publicEvents relationship
+      const favoriteDoc = await databases.getDocument(
         EVENTS_DATABASE_ID,
         FAVORITES_COLLECTION_ID,
-        favoriteId
+        favoriteId,
+        [Query.select(['*', 'publicEvents.*'])]
       );
+
+      // Ensure publicEvents exists and is an array
+      const currentEvents = Array.isArray(favoriteDoc.publicEvents) 
+        ? favoriteDoc.publicEvents 
+        : [];
+
+      // Filter out the event to be removed
+      const updatedEvents = currentEvents.filter(
+        (event: any) => event?.$id !== eventId
+      );
+
+      // Always update the document with the remaining events
+      await databases.updateDocument(
+        EVENTS_DATABASE_ID,
+        FAVORITES_COLLECTION_ID,
+        favoriteId,
+        {
+          publicEvents: updatedEvents
+        }
+      );
+      
+      // Refresh the favorites list
       refetch();
     } catch (error) {
       console.error('Error removing from favorites:', error);
@@ -197,7 +221,10 @@ export default function FavoritesPage() {
                   <div className="flex justify-between items-start">
                     <h3 className="text-lg font-medium text-gray-900">{favorite.event.title}</h3>
                     <button
-                      onClick={() => handleRemoveFavorite(favorite.$id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRemoveFavorite(favorite.$id, favorite.event?.$id || '');
+                      }}
                       className="text-red-500 hover:text-red-700"
                       title="Remove from favorites"
                     >
