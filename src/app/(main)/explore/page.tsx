@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { databases, EVENTS_DATABASE_ID, PUBLIC_EVENTS_COLLECTION_ID, getImageUrl } from '@/lib/appwrite';
-import { Models } from 'appwrite';
+import { databases, EVENTS_DATABASE_ID, PUBLIC_EVENTS_COLLECTION_ID, FAVORITES_COLLECTION_ID, getImageUrl } from '@/lib/appwrite';
+import { Models, Query, ID } from 'appwrite';
 
 type Event = Models.Document & {
   title: string;
@@ -19,6 +19,109 @@ type Event = Models.Document & {
 export default function ExplorePage() {
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
+  const queryClient = useQueryClient();
+  
+  // Check if an event is in favorites
+  const { data: userFavorites = [] } = useQuery({
+    queryKey: ['userFavorites', user?.$id],
+    queryFn: async () => {
+      if (!user) return [];
+      const response = await databases.listDocuments(
+        EVENTS_DATABASE_ID,
+        FAVORITES_COLLECTION_ID,
+        [
+          Query.equal('user_id', user.$id),
+          Query.select(['*', 'publicEvents.*'])
+        ]
+      );
+      return response.documents;
+    },
+    enabled: !!user,
+  });
+  
+  // Add to favorites mutation
+  const addToFavorites = useMutation({
+    mutationFn: async (eventId: string) => {
+      if (!user) throw new Error('User not logged in');
+      
+      // Check if user already has a favorites document
+      const existingFavorites = await databases.listDocuments(
+        EVENTS_DATABASE_ID,
+        FAVORITES_COLLECTION_ID,
+        [
+          Query.equal('user_id', user.$id),
+          Query.select(['*', 'publicEvents.*']) // Make sure to select the relationship
+        ]
+      );
+      
+      // Get the event details
+      const event = await databases.getDocument(
+        EVENTS_DATABASE_ID,
+        PUBLIC_EVENTS_COLLECTION_ID,
+        eventId
+      );
+      
+      if (existingFavorites.documents.length > 0) {
+        // Update existing favorites
+        const favoriteDoc = existingFavorites.documents[0];
+        let currentEvents = [];
+        
+        // Handle both array of objects and array of references
+        if (Array.isArray(favoriteDoc.publicEvents)) {
+          // If it's an array of objects, map to their IDs
+          currentEvents = favoriteDoc.publicEvents.map((e: any) => 
+            typeof e === 'object' ? e.$id : e
+          );
+        }
+        
+        // Check if event is already in favorites
+        if (currentEvents.includes(eventId)) {
+          // If already in favorites, remove it (toggle off)
+          const updatedEvents = currentEvents.filter((id: string) => id !== eventId);
+          return await databases.updateDocument(
+            EVENTS_DATABASE_ID,
+            FAVORITES_COLLECTION_ID,
+            favoriteDoc.$id,
+            {
+              publicEvents: updatedEvents
+            }
+          );
+        } else {
+          // Add to favorites
+          return await databases.updateDocument(
+            EVENTS_DATABASE_ID,
+            FAVORITES_COLLECTION_ID,
+            favoriteDoc.$id,
+            {
+              publicEvents: [...currentEvents, eventId]
+            }
+          );
+        }
+      } else {
+        // Create new favorites document with the event ID
+        return await databases.createDocument(
+          EVENTS_DATABASE_ID,
+          FAVORITES_COLLECTION_ID,
+          ID.unique(),
+          {
+            user_id: user.$id,
+            publicEvents: [eventId] // Store just the ID
+          }
+        );
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['userFavorites'] });
+    },
+  });
+  
+  // Check if an event is in favorites
+  const isEventInFavorites = (eventId: string): boolean => {
+    if (!userFavorites || !userFavorites.length) return false;
+    const favoriteDoc = userFavorites[0];
+    const events = favoriteDoc.publicEvents || [];
+    return Array.isArray(events) && events.some((event: any) => event?.$id === eventId);
+  };
   
   // Fetch events from Appwrite
   const { data: events = [], isLoading, error } = useQuery<Event[]>({
@@ -142,23 +245,15 @@ export default function ExplorePage() {
               key={event.$id}
               className="bg-white overflow-hidden shadow rounded-lg divide-y divide-gray-200 hover:shadow-lg transition-shadow duration-300"
             >
-              <div className="h-48 bg-gray-200 relative">
-                {event.image_uid ? (
+              <div className="group relative">
+                <div className="aspect-h-1 aspect-w-1 w-full overflow-hidden rounded-md bg-gray-200 lg:aspect-none lg:h-80">
                   <img
-                    src={getImageUrl(event.image_uid)}
+                    src={event.image_uid ? getImageUrl(event.image_uid) : '/placeholder-event.jpg'}
                     alt={event.title}
-                    className="w-full h-full object-cover"
+                    className="h-full w-full object-cover object-center lg:h-full lg:w-full"
                     onError={(e) => {
                       const target = e.target as HTMLImageElement;
-                      console.error('Failed to load image:', {
-                        error: e,
-                        currentSrc: target.currentSrc,
-                        src: target.src,
-                        imageId: event.image_uid,
-                        eventTitle: event.title
-                      });
-                      target.onerror = null;
-                      target.src = 'https://via.placeholder.com/400x200?text=Image+Not+Found';
+                      target.src = '/placeholder-event.jpg';
                     }}
                     onLoad={(e) => {
                       const target = e.target as HTMLImageElement;
@@ -171,17 +266,45 @@ export default function ExplorePage() {
                       });
                     }}
                   />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-gray-100">
-                    <span className="text-gray-400">No Image Available</span>
-                  </div>
-                )}
-                {/* Debug info - only shown in development */}
-                {process.env.NODE_ENV === 'development' && event.image_uid && (
-                  <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 text-white text-xs p-1 truncate">
-                    ID: {event.image_uid}
-                  </div>
-                )}
+                  {user && (
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        addToFavorites.mutate(event.$id);
+                      }}
+                      className={`absolute top-2 right-2 p-2 transition-all duration-300 ease-in-out transform hover:scale-110 ${
+                        isEventInFavorites(event.$id) 
+                          ? 'text-red-500 hover:text-red-600' 
+                          : 'text-gray-400 hover:text-gray-500'
+                      }`}
+                      title={isEventInFavorites(event.$id) ? 'Remove from favorites' : 'Add to favorites'}
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        className={`h-6 w-6 transition-all duration-300 ease-in-out ${
+                          isEventInFavorites(event.$id) ? 'scale-110' : 'scale-100'
+                        }`}
+                        viewBox="0 0 20 20"
+                        fill={isEventInFavorites(event.$id) ? 'currentColor' : 'none'}
+                        stroke="currentColor"
+                        strokeWidth="2"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                        />
+                      </svg>
+                    </button>
+                  )}
+                  {/* Debug info - only shown in development */}
+                  {process.env.NODE_ENV === 'development' && event.image_uid && (
+                    <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 text-white text-xs p-1 truncate">
+                      ID: {event.image_uid}
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="px-4 py-5 sm:p-6">
                 <div className="flex items-center justify-between">
