@@ -67,7 +67,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const login = async (email: string, password: string) => {
     try {
-      await account.createSession(email, password);
+      // Use createEmailPasswordSession with an object parameter
+      await account.createEmailPasswordSession({ email, password });
       const userData = await account.get();
       setUser(userData);
       router.push('/explore');
@@ -79,7 +80,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const register = async (email: string, password: string) => {
     try {
-      await account.create('unique()', email, password);
+      // Use the email as the user ID (remove special characters to make it valid)
+      const userId = email.toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 36);
+      await account.create(userId, email, password);
       await login(email, password);
     } catch (error) {
       console.error('Registration failed:', error);
