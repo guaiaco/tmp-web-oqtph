@@ -187,7 +187,7 @@ export default function ExplorePage() {
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-medium text-gray-900 truncate">{event.title}</h2>
                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
-                    {new Date(event.date).toLocaleDateString()}
+                    {event.date || 'Date not available'}
                   </span>
                 </div>
                 <p className="mt-2 text-sm text-gray-500 line-clamp-3">

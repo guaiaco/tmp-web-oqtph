@@ -124,13 +124,7 @@ export default function EventDetailsPage() {
                   clipRule="evenodd"
                 />
               </svg>
-              {new Date(event.date).toLocaleDateString(undefined, {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              {event.date || 'Date not available'}
             </div>
             <div className="mt-1 flex items-center text-sm text-gray-500">
               <svg
