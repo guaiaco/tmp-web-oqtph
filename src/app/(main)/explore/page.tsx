@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
@@ -22,7 +22,7 @@ export default function ExplorePage() {
   const queryClient = useQueryClient();
   
   // Check if an event is in favorites
-  const { data: userFavorites = [], isFetching: isFetchingFavorites } = useQuery({
+  const { data: userFavorites = [] } = useQuery({
     queryKey: ['userFavorites', user?.$id],
     queryFn: async () => {
       if (!user) return [];
@@ -39,9 +39,13 @@ export default function ExplorePage() {
     enabled: !!user,
   });
   
+  // Track loading state for each favorite button
+  const [addingFavorite, setAddingFavorite] = useState<string | null>(null);
+
   // Add to favorites mutation
   const addToFavorites = useMutation({
     mutationFn: async (eventId: string) => {
+      setAddingFavorite(eventId);
       if (!user) throw new Error('User not logged in');
       
       // Check if user already has a favorites document
@@ -113,15 +117,20 @@ export default function ExplorePage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['userFavorites'] });
     },
+    onSettled: () => {
+      setAddingFavorite(null);
+    },
   });
   
   // Check if an event is in favorites
-  const isEventInFavorites = (eventId: string): boolean => {
+  const isEventInFavorites = useCallback((eventId: string): boolean => {
     if (!userFavorites || !userFavorites.length) return false;
     const favoriteDoc = userFavorites[0];
     const events = favoriteDoc.publicEvents || [];
-    return Array.isArray(events) && events.some((event: any) => event?.$id === eventId);
-  };
+    return userFavorites.some((fav) => 
+      fav.publicEvents?.some((event: any) => event?.$id === eventId)
+    );
+  }, [userFavorites]);
   
   // Fetch events from Appwrite
   const { data: events = [], isLoading, error } = useQuery<Event[]>({
@@ -283,17 +292,19 @@ export default function ExplorePage() {
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          addToFavorites.mutate(event.$id);
+                          if (!addingFavorite) {
+                            addToFavorites.mutate(event.$id);
+                          }
                         }}
                         className={`relative text-red-500 hover:text-red-700 cursor-pointer transition-opacity ${
-                          addToFavorites.isPending || isFetchingFavorites ? 'opacity-50' : 'opacity-100'
+                          addingFavorite === event.$id ? 'opacity-50' : 'opacity-100'
                         }`}
                         title={isEventInFavorites(event.$id) ? 'Remove from favorites' : 'Add to favorites'}
-                        disabled={addToFavorites.isPending || isFetchingFavorites}
+                        disabled={!!addingFavorite}
                       >
                         <svg
                           className={`h-5 w-5 transition-transform ${
-                            addToFavorites.isPending ? 'animate-pulse' : ''
+                            addingFavorite === event.$id ? 'animate-pulse' : ''
                           }`}
                           xmlns="http://www.w3.org/2000/svg"
                           viewBox="0 0 20 20"
@@ -307,7 +318,7 @@ export default function ExplorePage() {
                           />
                         </svg>
                       </button>
-                      {addToFavorites.isPending && (
+                      {addingFavorite === event.$id && (
                         <div className="absolute inset-0 flex items-center justify-center">
                           <div className="w-4 h-4 border-2 border-red-500 border-t-transparent rounded-full animate-spin"></div>
                         </div>
