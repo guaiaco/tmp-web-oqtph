@@ -1,22 +1,23 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { databases, EVENTS_DATABASE_ID, FAVORITES_COLLECTION_ID, PUBLIC_EVENTS_COLLECTION_ID } from '@/lib/appwrite';
-import { Models } from 'appwrite';
+import { databases, EVENTS_DATABASE_ID, FAVORITES_COLLECTION_ID, PUBLIC_EVENTS_COLLECTION_ID, getImageUrl } from '@/lib/appwrite';
+import { Models, Query } from 'appwrite';
+import Link from 'next/link';
 
 type Event = Models.Document & {
   title: string;
   description: string;
   date: string;
-  location: string;
-  imageUrl?: string;
+  place: string;
+  image_uid?: string;
+  pricing?: string;
 };
 
 type Favorite = Models.Document & {
-  eventId: string;
-  userId: string;
+  publicEvents: any[];
+  user_id: string;
   event?: Event;
 };
 
@@ -29,32 +30,48 @@ export default function FavoritesPage() {
     queryFn: async () => {
       if (!user) return [];
       
-      const response = await databases.listDocuments(
-        EVENTS_DATABASE_ID,
-        FAVORITES_COLLECTION_ID,
-        [
-          Query.equal('userId', user.$id)
-        ]
-      );
-      
-      // Fetch event details for each favorite
-      const favoritesWithEvents = await Promise.all(
-        response.documents.map(async (fav: any) => {
-          try {
-            const event = await databases.getDocument(
-              EVENTS_DATABASE_ID,
-              PUBLIC_EVENTS_COLLECTION_ID,
-              fav.eventId
-            );
-            return { ...fav, event };
-          } catch (err) {
-            console.error('Error fetching event:', err);
-            return { ...fav, event: null };
+      try {
+        // First, get the favorite documents with the publicEvents relationship
+        const response = await databases.listDocuments(
+          EVENTS_DATABASE_ID,
+          FAVORITES_COLLECTION_ID,
+          [
+            Query.equal('user_id', user.$id),
+            // Explicitly include the publicEvents relationship data
+            Query.select(['*', 'publicEvents.*'])
+          ]
+        );
+        
+        console.log('Favorites response:', JSON.stringify(response, null, 2));
+        
+        // Process the favorites with their events
+        const favoritesWithEvents = response.documents.flatMap((fav: any) => {
+          if (!fav.publicEvents || !Array.isArray(fav.publicEvents) || fav.publicEvents.length === 0) {
+            console.warn('Favorite has no associated events:', fav.$id);
+            return [];
           }
-        })
-      );
-      
-      return favoritesWithEvents as unknown as Favorite[];
+          
+          return fav.publicEvents.map((event: any) => ({
+            ...fav,
+            event: {
+              ...event,
+              // Ensure we have the correct ID for the event
+              $id: event.$id || '',
+              title: event.title || 'Untitled Event',
+              description: event.description || '',
+              date: event.date || '',
+              place: event.place || 'Location not specified',
+              image_uid: event.image_uid,
+              pricing: event.pricing || ''
+            }
+          }));
+        });
+        
+        return favoritesWithEvents;
+      } catch (err) {
+        console.error('Error fetching favorites:', err);
+        throw err;
+      }
     },
     enabled: !!user,
   });
@@ -72,68 +89,83 @@ export default function FavoritesPage() {
     }
   };
 
-  if (!user) {
+  // Handle loading state
+  if (isLoading) {
     return (
-      <div className="text-center py-12">
-        <svg
-          className="mx-auto h-12 w-12 text-gray-400"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1}
-            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-          />
-        </svg>
-        <h3 className="mt-2 text-sm font-medium text-gray-900">Sign in required</h3>
-        <p className="mt-1 text-sm text-gray-500">Please sign in to view your favorite events.</p>
-        <div className="mt-6">
-          <a
-            href="/login"
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-          >
-            Sign in
-          </a>
+      <div className="min-h-screen bg-gray-50 p-8">
+        <div className="max-w-4xl mx-auto">
+          <h1 className="text-3xl font-bold mb-8">My Favorites</h1>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="bg-white rounded-lg shadow overflow-hidden animate-pulse">
+                <div className="h-48 bg-gray-200"></div>
+                <div className="p-4">
+                  <div className="h-6 bg-gray-200 rounded w-3/4 mb-2"></div>
+                  <div className="h-4 bg-gray-200 rounded w-1/2 mb-2"></div>
+                  <div className="h-4 bg-gray-200 rounded w-1/3"></div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );
   }
 
-  if (isLoading) {
+  // Handle error state
+  if (error) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
+      <div className="min-h-screen bg-gray-50 p-8">
+        <div className="max-w-4xl mx-auto">
+          <h1 className="text-3xl font-bold mb-8">My Favorites</h1>
+          <div className="bg-red-50 border-l-4 border-red-500 p-4">
+            <p className="text-red-700">Error loading favorites. Please try again later.</p>
+            <button 
+              onClick={() => refetch()} 
+              className="mt-2 px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
 
-  if (error) {
+  // Handle not logged in state
+  if (!user) {
     return (
-      <div className="bg-red-50 border-l-4 border-red-400 p-4">
-        <div className="flex">
-          <div className="flex-shrink-0">
-            <svg
-              className="h-5 w-5 text-red-400"
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              aria-hidden="true"
+      <div className="min-h-screen bg-gray-50 p-8">
+        <div className="max-w-4xl mx-auto">
+          <h1 className="text-3xl font-bold mb-8">My Favorites</h1>
+          <div className="bg-white rounded-lg shadow p-8 text-center">
+            <p className="text-gray-600 mb-4">Please log in to view your favorite events</p>
+            <Link 
+              href="/login" 
+              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700"
             >
-              <path
-                fillRule="evenodd"
-                d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z"
-                clipRule="evenodd"
-              />
-            </svg>
+              Log In
+            </Link>
           </div>
-          <div className="ml-3">
-            <p className="text-sm text-red-700">
-              Error loading your favorites. Please try again later.
-            </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Handle no favorites
+  if (!favorites || favorites.length === 0) {
+    return (
+      <div className="min-h-screen bg-gray-50 p-8">
+        <div className="max-w-4xl mx-auto">
+          <h1 className="text-3xl font-bold mb-8">My Favorites</h1>
+          <div className="bg-white rounded-lg shadow p-8 text-center">
+            <p className="text-gray-600">You haven't added any events to your favorites yet.</p>
+            <Link 
+              href="/explore" 
+              className="mt-4 inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700"
+            >
+              Explore Events
+            </Link>
           </div>
         </div>
       </div>
@@ -141,63 +173,29 @@ export default function FavoritesPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-gray-900">My Favorites</h1>
-      </div>
-
-      {favorites.length === 0 ? (
-        <div className="text-center py-12">
-          <svg
-            className="mx-auto h-12 w-12 text-gray-400"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1}
-              d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-            />
-          </svg>
-          <h3 className="mt-2 text-sm font-medium text-gray-900">No favorites yet</h3>
-          <p className="mt-1 text-sm text-gray-500">
-            Save your favorite events to see them here.
-          </p>
-          <div className="mt-6">
-            <a
-              href="/explore"
-              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              Browse Events
-            </a>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {favorites
-            .filter(fav => fav.event) // Only show favorites with valid events
-            .map((favorite) => (
-              <div
-                key={favorite.$id}
-                className="bg-white overflow-hidden shadow rounded-lg divide-y divide-gray-200 hover:shadow-lg transition-shadow duration-300"
-              >
-                {favorite.event?.imageUrl && (
-                  <div className="h-48 bg-gray-200">
-                    <img
-                      src={favorite.event.imageUrl}
+    <div className="min-h-screen bg-gray-50 p-8">
+      <div className="max-w-4xl mx-auto">
+        <h1 className="text-3xl font-bold mb-8">My Favorites</h1>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {favorites.map((favorite) => (
+            favorite.event && (
+              <div key={favorite.$id} className="bg-white rounded-lg shadow overflow-hidden">
+                {favorite.event.image_uid && (
+                  <div className="h-48 overflow-hidden">
+                    <img 
+                      src={getImageUrl(favorite.event.image_uid)} 
                       alt={favorite.event.title}
                       className="w-full h-full object-cover"
+                      onError={(e) => {
+                        const target = e.target as HTMLImageElement;
+                        target.src = '/placeholder-event.jpg';
+                      }}
                     />
                   </div>
                 )}
-                <div className="px-4 py-5 sm:p-6">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-medium text-gray-900 truncate">
-                      {favorite.event?.title}
-                    </h2>
+                <div className="p-4">
+                  <div className="flex justify-between items-start">
+                    <h3 className="text-lg font-medium text-gray-900">{favorite.event.title}</h3>
                     <button
                       onClick={() => handleRemoveFavorite(favorite.$id)}
                       className="text-red-500 hover:text-red-700"
@@ -218,7 +216,7 @@ export default function FavoritesPage() {
                     </button>
                   </div>
                   <p className="mt-2 text-sm text-gray-500 line-clamp-3">
-                    {favorite.event?.description}
+                    {favorite.event.description}
                   </p>
                   <div className="mt-4 flex items-center text-sm text-gray-500">
                     <svg
@@ -234,7 +232,7 @@ export default function FavoritesPage() {
                         clipRule="evenodd"
                       />
                     </svg>
-                    {favorite.event?.date ? new Date(favorite.event.date).toLocaleDateString() : 'Date not specified'}
+                    {favorite.event.date || 'Date not specified'}
                   </div>
                   <div className="mt-2 flex items-center text-sm text-gray-500">
                     <svg
@@ -250,21 +248,22 @@ export default function FavoritesPage() {
                         clipRule="evenodd"
                       />
                     </svg>
-                    {favorite.event?.location || 'Location not specified'}
+                    {favorite.event.place || 'Location not specified'}
                   </div>
                 </div>
-                <div className="px-4 py-4 sm:px-6 bg-gray-50 text-right">
-                  <a
-                    href={`/events/${favorite.eventId}`}
-                    className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                <div className="px-4 py-4 bg-gray-50 text-right">
+                  <Link
+                    href={`/events/${favorite.event.$id}`}
+                    className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700"
                   >
                     View Details
-                  </a>
+                  </Link>
                 </div>
               </div>
-            ))}
+            )
+          ))}
         </div>
-      )}
+      </div>
     </div>
   );
 }
