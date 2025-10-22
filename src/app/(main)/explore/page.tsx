@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { databases, EVENTS_DATABASE_ID, PUBLIC_EVENTS_COLLECTION_ID, getImageUrl } from '@/lib/appwrite';
@@ -210,12 +211,12 @@ export default function ExplorePage() {
                 </div>
               </div>
               <div className="px-4 py-4 sm:px-6 bg-gray-50 text-right">
-                <button
-                  type="button"
+                <Link
+                  href={`/events/${event.$id}`}
                   className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
                 >
                   View Details
-                </button>
+                </Link>
               </div>
             </div>
           ))}
