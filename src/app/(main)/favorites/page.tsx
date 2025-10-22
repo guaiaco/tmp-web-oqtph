@@ -179,7 +179,7 @@ export default function FavoritesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {favorites.map((favorite) => (
             favorite.event && (
-              <div key={favorite.$id} className="bg-white rounded-lg shadow overflow-hidden">
+              <div key={`${favorite.$id}-${favorite.event.$id}`} className="bg-white rounded-lg shadow overflow-hidden">
                 {favorite.event.image_uid && (
                   <div className="h-48 overflow-hidden">
                     <img 
