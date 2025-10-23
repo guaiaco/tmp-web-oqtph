@@ -12,11 +12,29 @@ export default function ProfilePage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [labels, setLabels] = useState<string[]>([]);
 
   useEffect(() => {
     if (user) {
       setName(user.name || '');
       setEmail(user.email || '');
+      // Set labels if they exist in user object
+      if (user.labels && Array.isArray(user.labels)) {
+        setLabels(user.labels);
+      } else {
+        // If labels don't exist in user object, try to fetch them
+        const fetchUserLabels = async () => {
+          try {
+            const userData = await account.get();
+            if (userData.labels) {
+              setLabels(userData.labels);
+            }
+          } catch (err) {
+            console.error('Error fetching user labels:', err);
+          }
+        };
+        fetchUserLabels();
+      }
     }
   }, [user]);
 
@@ -228,6 +246,24 @@ export default function ProfilePage() {
                         {new Date(user.$createdAt).toLocaleDateString()}
                       </p>
                     </div>
+
+                    {labels.length > 0 && (
+                      <div className="col-span-6 sm:col-span-4">
+                        <label className="block text-sm font-medium text-gray-700">
+                          Role:
+                        </label>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {labels.map((label, index) => (
+                            <span
+                              key={index}
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800"
+                            >
+                              {label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="px-4 py-3 bg-gray-50 text-right sm:px-6">
